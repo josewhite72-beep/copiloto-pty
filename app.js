@@ -92,18 +92,18 @@ const RUTA_EJEMPLO = {
             larga: 'En un kilómetro la vía se divide. Para el Puente de las Américas, pásese a los carriles derechos.',
             corta: 'Carriles derechos hacia el Puente de las Américas.' }
         } },
-      { id: 'salida_americas', nombre: 'Salida Puente de las Américas', lat: 8.94310, lon: -79.56610, tipo: 'division',
+      { id: 'salida_americas', nombre: 'Salida Amador / Balboa (al bajar del puente)', lat: 8.94724, lon: -79.554738, tipo: 'division',
         soloDestinos: ['albrook', 'balboa', 'cinta'],
-        flecha: 'division', carrilTexto: 'IZQ: ALBROOK | CENTRO: BALBOA | DER: CINTA COSTERA',
-        instrucciones: { larga: 'Al terminar el puente, la vía se divide.',
-                         corta: 'Izquierda hacia Albrook, centro para Balboa, derecha para Cinta Costera.' },
+        flecha: 'division', carrilTexto: 'ATENCIÓN: DIVISIÓN AL BAJAR DEL PUENTE',
+        instrucciones: { larga: 'En {dist}, al bajar del puente, la vía se divide.',
+                         corta: 'Derecha para Amador, Balboa y Albrook. Recto por la Avenida de los Mártires.' },
         variantes: {
-          albrook: { flecha: 'sal-izq', carrilTexto: 'IZQUIERDA: ALBROOK',
-            larga: 'Al terminar el puente la vía se divide. Para Albrook, manténgase a la izquierda.', corta: 'Izquierda hacia Albrook.' },
-          balboa: { flecha: 'recto', carrilTexto: 'CENTRO: BALBOA',
-            larga: 'Al terminar el puente la vía se divide. Para Balboa, manténgase en el centro.', corta: 'Centro hacia Balboa.' },
-          cinta: { flecha: 'sal-der', carrilTexto: 'DERECHA: CINTA COSTERA',
-            larga: 'Al terminar el puente la vía se divide. Para la Cinta Costera, manténgase a la derecha.', corta: 'Derecha hacia la Cinta Costera.' }
+          albrook: { flecha: 'sal-der', carrilTexto: 'DERECHA: AMADOR / BALBOA (ALBROOK)',
+            larga: 'En {dist}, al bajar del puente, para Albrook tome la salida a la derecha hacia Amador y Balboa.', corta: 'Salida a la derecha hacia Amador y Balboa.' },
+          balboa: { flecha: 'sal-der', carrilTexto: 'DERECHA: AMADOR / BALBOA',
+            larga: 'En {dist}, al bajar del puente, tome la salida a la derecha hacia Amador y Balboa.', corta: 'Salida a la derecha hacia Balboa.' },
+          cinta: { flecha: 'recto', carrilTexto: 'RECTO: AV. DE LOS MÁRTIRES',
+            larga: 'En {dist}, al bajar del puente, siga recto por la Avenida de los Mártires.', corta: 'Siga recto por la Avenida de los Mártires.' }
         } }
     ]
   },
@@ -283,6 +283,79 @@ function letreroDeSalida(rotGeo, calle) {
   const c = sinTildes(calle);
   const s = r.salidas.find(([clave]) => c.includes(clave));
   return s ? s[1] : '';
+}
+
+// Destinos que conviene alcanzar en carro por una entrada concreta (el punto del mapa suele quedar dentro del edificio
+// y el cálculo de ruta llegaría a la calle más cercana, que puede ser una zona de buses).
+const LLEGADAS_EN_CARRO = [
+  { nombre: 'Albrook Mall', patron: /albrook\s*mall/i, lat: 8.97435, lon: -79.55264, radio: 800,
+    llegada: { lat: 8.971761, lon: -79.553668 }, etiqueta: 'estacionamiento oeste, por la Av. de la Amistad' }
+];
+function llegadaEnCarro(destino) {
+  const l = LLEGADAS_EN_CARRO.find(x => x.patron.test(destino.nombre || '') && distancia(destino, x) < x.radio);
+  return l ? { lat: l.llegada.lat, lon: l.llegada.lon, etiqueta: l.etiqueta } : null;
+}
+
+// Avisos revisados a mano para tramos difíciles. Se aplican a cualquier viaje calculado que pase por el punto
+// y, después, por "pasaPor" (así solo valen en ese sentido y si la ruta toma ese giro). Si coinciden con una
+// maniobra calculada, la reemplazan con un texto más claro; si no, se agregan.
+// Puente de las Américas → Albrook (revisado dic. 2026 con OpenStreetMap; los carriles, sin ver letreros).
+const AVISOS_VERIFICADOS = [
+  { id: 'pda-salida', lat: 8.94724, lon: -79.554738, pasaPor: [8.946366, -79.554103],
+    nombre: 'Salida Amador / Balboa (al bajar del puente)', tipo: 'division', flecha: 'sal-der',
+    carrilTexto: 'SALIDA DERECHA · AMADOR / BALBOA',
+    larga: 'En {dist}, al bajar del puente, salida a la derecha hacia Amador y Balboa. Vaya pasándose al carril derecho.',
+    corta: 'Salida a la derecha hacia Amador y Balboa.' },
+  { id: 'pda-lazo', lat: 8.947123, lon: -79.554318, pasaPor: [8.94614, -79.55447],
+    nombre: 'Rampa: derecha hacia Balboa (lazo cerrado)', tipo: 'division', flecha: 'sal-der',
+    carrilTexto: 'DERECHA · BALBOA · LAZO A 30 KM/H',
+    larga: 'En {dist}, en la rampa, manténgase a la derecha hacia Balboa. Sigue un lazo cerrado.',
+    corta: 'Derecha hacia Balboa. Lazo cerrado: baje a 30 kilómetros por hora.' },
+  { id: 'pda-amador', lat: 8.946039, lon: -79.554791, pasaPor: [8.947302, -79.555291],
+    nombre: 'Fin del lazo: entrada a la Av. Amador', tipo: 'normal', flecha: 'der',
+    carrilTexto: 'CEDA EL PASO · AV. AMADOR',
+    larga: 'En {dist}, el lazo sale a la Avenida Amador. Ceda el paso.',
+    corta: 'Ceda el paso y entre a la Avenida Amador. Cuidado con los buses en la parada.' },
+  { id: 'pda-laboca', lat: 8.951983, lon: -79.556024, pasaPor: [8.953207, -79.556591],
+    nombre: 'Fin de la Av. Amador: izquierda', tipo: 'normal', flecha: 'izq',
+    carrilTexto: 'IZQUIERDA · AV. ARNULFO ARIAS MADRID',
+    larga: 'En {dist}, al terminar la Avenida Amador, gire a la izquierda en la Arnulfo Arias Madrid.',
+    corta: 'Gire a la izquierda. Después vienen semáforos y peatones en Balboa.' },
+  { id: 'pda-balboa', lat: 8.957255, lon: -79.560439, pasaPor: [8.958028, -79.559318],
+    nombre: 'Balboa: derecha a la Ascanio Arosemena', tipo: 'normal', flecha: 'der',
+    carrilTexto: 'DERECHA · AV. ASCANIO AROSEMENA',
+    larga: 'En {dist}, frente al puerto de Balboa, gire a la derecha en la Avenida Ascanio Arosemena. Es un giro cerrado.',
+    corta: 'Giro cerrado a la derecha. Zona de obras del Cuarto Puente: atento a conos y desvíos.' },
+  { id: 'pda-acp', lat: 8.960865, lon: -79.555322, pasaPor: [8.962127, -79.554831],
+    nombre: 'Cruce grande frente a la ACP', tipo: 'normal', flecha: 'recto', carriles: '-OOO-',
+    carrilTexto: 'RECTO · CARRILES DEL CENTRO',
+    larga: 'En {dist}, cruce grande frente a la Autoridad del Canal. Siga recto por los carriles del centro.',
+    corta: 'Siga recto. Los carriles de las orillas son para girar.' },
+  { id: 'pda-corredor', lat: 8.965456, lon: -79.554245, pasaPor: [8.966771, -79.554574],
+    nombre: 'Rampas del Corredor Norte: izquierda', tipo: 'division', flecha: 'sal-izq',
+    carrilTexto: 'IZQUIERDA · NO ENTRE AL CORREDOR NORTE',
+    larga: 'En {dist}, rampas del Corredor Norte. Manténgase a la izquierda, hacia la Avenida de la Amistad.',
+    corta: 'Manténgase a la izquierda. No tome las rampas del Corredor Norte, que es de peaje.' },
+  { id: 'pda-amistad', lat: 8.966718, lon: -79.554564, pasaPor: [8.968351, -79.554531],
+    nombre: 'Siga por la Av. de la Amistad (junto a la pista)', tipo: 'division', flecha: 'recto',
+    carrilTexto: 'RECTO · AV. DE LA AMISTAD',
+    larga: 'En {dist}, siga recto por la Avenida de la Amistad, junto a la pista. La derecha va hacia la terminal.',
+    corta: 'Siga recto, junto a la pista. El mall queda a la derecha.' }
+];
+function aplicarAvisosVerificados(puntos, linea) {
+  const g = prepararGeometria(linea, []);
+  AVISOS_VERIFICADOS.forEach(c => {
+    const q = proyectar(g, c);
+    if (q.d > 25) return;
+    const qp = proyectar(g, { lat: c.pasaPor[0], lon: c.pasaPor[1] });
+    if (qp.d > 20 || qp.s <= q.s) return;
+    const datos = { nombre: c.nombre, tipo: c.tipo, flecha: c.flecha, carriles: c.carriles || '', carrilTexto: c.carrilTexto,
+                    instrucciones: { larga: c.larga, corta: c.corta }, variantes: {}, soloDestinos: [], fuente: 'verificado' };
+    const k = puntos.findIndex(p => p.fuente === 'auto' && p.tipo !== 'rotonda' && distancia(p, c) < 35);
+    if (k >= 0) puntos[k] = normalizarPunto({ ...puntos[k], ...datos });
+    else puntos.push(normalizarPunto({ id: 'v-' + c.id, lat: c.lat, lon: c.lon, ...datos }));
+  });
+  return puntos;
 }
 
 function resolverPunto(p, destId, destinos) {
@@ -2414,7 +2487,8 @@ function avisosPropiosEn(trazado) {
   const out = [], vistos = new Set();
   rutas.forEach(r => SENTIDOS.forEach(sn => {
     const t = r[sn];
-    if (!t.puntos.length) return;
+    // La ruta de ejemplo (sin verificar) no cuenta como avisos tuyos en los viajes
+    if (r.id === RUTA_EJEMPLO.id || !t.puntos.length) return;
     const tz = t.trazados['*'] || null;
     const gt = tz ? prepararGeometria(tz, t.puntos) : null;
     t.puntos.forEach((p, i) => {
@@ -2438,7 +2512,8 @@ function avisosPropiosEn(trazado) {
 }
 
 async function calcularRutaViaje(origen, destino) {
-  const url = `${OSRM}${origen.lon.toFixed(6)},${origen.lat.toFixed(6)};${destino.lon.toFixed(6)},${destino.lat.toFixed(6)}` +
+  const meta = llegadaEnCarro(destino) || destino;
+  const url = `${OSRM}${origen.lon.toFixed(6)},${origen.lat.toFixed(6)};${meta.lon.toFixed(6)},${meta.lat.toFixed(6)}` +
               '?overview=full&geometries=geojson&steps=true';
   const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 30000);
   let data;
@@ -2446,7 +2521,13 @@ async function calcularRutaViaje(origen, destino) {
   if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) throw new Error((data && data.message) || 'sin ruta');
   const ruta = data.routes[0];
   const trazado = adelgazar(ruta.geometry.coordinates.map(([lon, lat]) => [r6(lat), r6(lon)]));
-  const puntos = [...maniobrasDeOSRM(ruta, destino.nombre), ...avisosPropiosEn(trazado)];
+  const nombreLlegada = meta.etiqueta ? `${destino.nombre} (${meta.etiqueta})` : destino.nombre;
+  const lineaCompleta = ruta.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+  const calculados = aplicarAvisosVerificados(maniobrasDeOSRM(ruta, nombreLlegada), lineaCompleta);
+  const revisados = calculados.filter(p => p.fuente === 'verificado');
+  // Un aviso tuyo en el mismo lugar que uno revisado se omite para no repetir
+  const propios = avisosPropiosEn(trazado).filter(p => !revisados.some(v => distancia(v, p) < 60));
+  const puntos = [...calculados, ...propios];
   const tramo = normalizarTramo({ nombre: `Hacia ${destino.nombre}`, destinos: [], trazados: { '*': trazado },
                                   duraciones: { '*': ruta.duration / 60 }, puntos }, 'Viaje');
   ordenarPorTrazado(tramo, '*');
@@ -2704,7 +2785,9 @@ function renderPrevia() {
   }
   if (ctx.tipo === 'viaje') {
     const propios = t.puntos.filter(p => p.fuente === 'propio').length;
+    const revisados = t.puntos.filter(p => p.fuente === 'verificado').length;
     alertas.push('Ruta calculada con datos de OpenStreetMap: confirma siempre con la señalización.' +
+                 (revisados ? ` Incluye ${revisados} aviso(s) revisado(s) para tramos difíciles (✔).` : '') +
                  (propios ? ` Incluye ${propios} aviso(s) tuyo(s).` : ''));
   } else if (!r.verificada) alertas.push('Ruta sin verificar: revisa los puntos en la vía antes de confiar en ella.');
   const ca = $('previa-alertas'); ca.innerHTML = '';
@@ -2729,7 +2812,7 @@ function renderPrevia() {
     const ic = document.createElement('div'); ic.className = 'hud-flecha'; pintarDibujo(ic, p);
     const tx = document.createElement('div'); tx.className = 'previa-tx';
     const km = isFinite(geo.sPuntos[i]) ? `km ${(Math.max(0, geo.sPuntos[i]) / 1000).toFixed(1)} · ` : '';
-    const b = document.createElement('b'); b.textContent = `${i + 1}. ${p.nombre}${(t.puntos.find(x => x.id === p.id) || {}).fuente === 'propio' ? ' ⭐' : ''}`;
+    const b = document.createElement('b'); b.textContent = `${i + 1}. ${p.nombre}${({ propio: ' ⭐', verificado: ' ✔' })[(t.puntos.find(x => x.id === p.id) || {}).fuente] || ''}`;
     const sub = document.createElement('span');
     sub.textContent = km + (p.tipo === 'rotonda'
       ? (p.salida ? `${cap(ORD[p.salida])} salida${p.letrero ? ' hacia ' + p.letrero : ''}${p.calleSalida ? ', por ' + p.calleSalida : ''}` : 'Salida sin definir')

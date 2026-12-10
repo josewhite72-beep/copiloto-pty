@@ -11,7 +11,7 @@ un diagrama de carriles y un texto grande.
 ```
 index.html        Interfaz: inicio, HUD, grabación y editor
 app.js            Motor: rutas, GPS, avisos, simulador, editor, rotondas OSM
-sw.js             Service Worker (v25): app sin conexión + caché del mapa ya visto
+sw.js             Service Worker (v26): app sin conexión + caché del mapa ya visto
 manifest.json     Instalación PWA
 icons/            íconos normales, maskable (Android), apple-touch y favicon
 lib/              Leaflet 1.9.4 local (leaflet.js, leaflet.css, images/)
@@ -68,6 +68,14 @@ deduce por qué calle se entra y por cuál se sale (si difiere del número que d
 - Rotondas atravesadas por una avenida (intercambiadores como el de Chitré): la avenida que cruza por el centro no
   cuenta como salida, aunque en OSM esté marcada como parte de la rotonda; los arcos del anillo cortados por el cruce
   se unen y, si hace falta, el anillo se reconstruye por ángulo alrededor del centro.
+- **Avisos revisados** (`AVISOS_VERIFICADOS` en app.js, marcados ✔ en la vista previa): tramos difíciles revisados a
+  mano que se aplican a cualquier viaje que pase por ellos en ese sentido y tome ese giro (cada aviso tiene un punto
+  `pasaPor` que la ruta debe cruzar después). Si coinciden con una maniobra calculada la reemplazan con un texto más
+  claro. Incluido: Puente de las Américas → Albrook (salida Amador/Balboa, lazo, Av. Amador, giro en La Boca, giro a la
+  Ascanio Arosemena, cruce frente a la ACP, rampas del Corredor Norte y Av. de la Amistad).
+- **Llegada en carro** (`LLEGADAS_EN_CARRO`): destinos cuyo punto del mapa queda dentro del edificio se calculan hasta una
+  entrada concreta. Albrook Mall → estacionamiento oeste por la Av. de la Amistad (no por la zona de buses).
+- La ruta de ejemplo (sin verificar) ya no se mezcla en los viajes como "aviso tuyo".
 - **Letreros oficiales** (`LETREROS_ROTONDAS` en app.js): para rotondas verificadas, cada salida lleva el destino del
   letrero ("tercera salida hacia Chitré, por Avenida Carmelo Spadafora"). Incluido: Intercambiador de Chitré, según la
   infografía de la ATTT (Carmelo Spadafora → Chitré, Ramírez de Diego → Terminal, Belisario Porras → La Villa de Los
