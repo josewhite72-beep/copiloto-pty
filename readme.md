@@ -11,7 +11,7 @@ un diagrama de carriles y un texto grande.
 ```
 index.html        Interfaz: inicio, HUD, grabación y editor
 app.js            Motor: rutas, GPS, avisos, simulador, editor, rotondas OSM
-sw.js             Service Worker (v26): app sin conexión + caché del mapa ya visto
+sw.js             Service Worker (v27): app sin conexión + caché del mapa ya visto
 manifest.json     Instalación PWA
 icons/            íconos normales, maskable (Android), apple-touch y favicon
 lib/              Leaflet 1.9.4 local (leaflet.js, leaflet.css, images/)
@@ -68,6 +68,11 @@ deduce por qué calle se entra y por cuál se sale (si difiere del número que d
 - Rotondas atravesadas por una avenida (intercambiadores como el de Chitré): la avenida que cruza por el centro no
   cuenta como salida, aunque en OSM esté marcada como parte de la rotonda; los arcos del anillo cortados por el cruce
   se unen y, si hace falta, el anillo se reconstruye por ángulo alrededor del centro.
+- **Cruzar el Canal por**: Automático, Puente de las Américas o Puente Centenario. Solo aplica si el origen y el destino
+  quedan a distintos lados del Canal; la ruta se calcula pasando por el puente en el sentido del viaje. Se guarda con el
+  viaje y en las favoritas, y al recalcular en la vía deja de aplicar si ya cruzaste.
+- Si cambias origen, destino o puente después de calcular, la vista previa vieja se oculta y no se puede iniciar ni simular
+  hasta tocar "Calcular ruta" (antes podía simularse el viaje anterior sin querer).
 - **Avisos revisados** (`AVISOS_VERIFICADOS` en app.js, marcados ✔ en la vista previa): tramos difíciles revisados a
   mano que se aplican a cualquier viaje que pase por ellos en ese sentido y tome ese giro (cada aviso tiene un punto
   `pasaPor` que la ruta debe cruzar después). Si coinciden con una maniobra calculada la reemplazan con un texto más

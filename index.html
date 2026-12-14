@@ -219,6 +219,11 @@
     .punto-lugar.destino { background: var(--rojo); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
     input[type=search]::-webkit-search-cancel-button { filter: invert(1); }
     .acciones-viaje { align-items: center; margin-top: 4px; }
+    .puente-fila { margin: 2px 0 10px; }
+    .segmentos { display: flex; gap: 4px; margin-top: 4px; }
+    .segmentos button { flex: 1 1 0; min-width: 0; padding: 10px 4px; border-radius: 10px; border: 1px solid #3a4250;
+      background: transparent; color: inherit; font: inherit; font-size: .88rem; line-height: 1.2; }
+    .segmentos button.activo { background: #01275f; border-color: #3d7bd9; color: #fff; font-weight: 700; }
     .acciones-viaje .btn-mini { flex: 0 0 auto; padding: 14px 12px; }
     .ayuda-origen { margin-top: 8px; }
     .sug-origen { margin-top: 6px; font-size: 13px; padding: 6px 10px; }
@@ -298,6 +303,14 @@
           <div class="campo-col">
             <label class="etq" for="in-destino">Hasta</label>
             <input id="in-destino" type="search" enterkeyhint="search" placeholder="Escribe un lugar o dirección" required>
+          </div>
+        </div>
+        <div class="puente-fila">
+          <span class="etq">Cruzar el Canal por</span>
+          <div id="puente-sel" class="segmentos" role="group" aria-label="Cruzar el Canal por">
+            <button type="button" data-puente="auto" class="activo">Automático</button>
+            <button type="button" data-puente="americas">P. de las Américas</button>
+            <button type="button" data-puente="centenario">P. Centenario</button>
           </div>
         </div>
         <div class="fila acciones-viaje">

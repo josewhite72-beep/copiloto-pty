@@ -285,6 +285,27 @@ function letreroDeSalida(rotGeo, calle) {
   return s ? s[1] : '';
 }
 
+// Puentes sobre el Canal: para elegir por dónde cruzar. El punto va en el tramo principal de cada puente;
+// el rumbo indica el sentido de cruce hacia el este (Ciudad) — hacia el oeste es el opuesto.
+const PUENTES = {
+  americas:   { nombre: 'Puente de las Américas', lat: 8.9446, lon: -79.5616, rumboEste: 67 },
+  centenario: { nombre: 'Puente Centenario',      lat: 9.0316, lon: -79.6346, rumboEste: 42 }
+};
+// Línea aproximada del Canal (de sur a norte) para saber de qué lado queda un lugar
+const CANAL = [[8.88, -79.535], [8.9446, -79.5616], [9.017, -79.596], [9.047, -79.613], [9.115, -79.695], [9.27, -79.92], [9.38, -79.92]];
+function ladoCanal(p) {
+  let lonC = CANAL[0][1];
+  if (p.lat >= CANAL[CANAL.length - 1][0]) lonC = CANAL[CANAL.length - 1][1];
+  else for (let i = 1; i < CANAL.length; i++) {
+    if (p.lat <= CANAL[i][0] && p.lat >= CANAL[i - 1][0]) {
+      const t = (p.lat - CANAL[i - 1][0]) / (CANAL[i][0] - CANAL[i - 1][0]);
+      lonC = CANAL[i - 1][1] + t * (CANAL[i][1] - CANAL[i - 1][1]); break;
+    }
+  }
+  return p.lon > lonC ? 'este' : 'oeste';
+}
+const cruzaCanal = (a, b) => !!(a && b) && ladoCanal(a) !== ladoCanal(b);
+
 // Destinos que conviene alcanzar en carro por una entrada concreta (el punto del mapa suele quedar dentro del edificio
 // y el cálculo de ruta llegaría a la calle más cercana, que puede ser una zona de buses).
 const LLEGADAS_EN_CARRO = [
@@ -734,6 +755,7 @@ function contexto() {
 }
 
 function iniciarNavegacion(modo) {
+  if (fuente === 'viaje' && previaVieja) { toast('Cambiaste el viaje: primero toca "Calcular ruta"'); return; }
   const ctx = contexto();
   if (!ctx) { toast('Primero busca un destino o elige una ruta'); return; }
   const { ruta, tramo, destId } = ctx;
@@ -2299,7 +2321,8 @@ function normalizarViaje(v) {
   if (!v || !v.tramo) return null;
   const origen = normalizarLugar(v.origen), destino = normalizarLugar(v.destino);
   if (!origen || !destino) return null;
-  return { origen, destino, tramo: normalizarTramo(v.tramo, 'Viaje'), creado: Number(v.creado) || Date.now() };
+  return { origen, destino, tramo: normalizarTramo(v.tramo, 'Viaje'), puente: PUENTES[v.puente] ? v.puente : 'auto',
+           creado: Number(v.creado) || Date.now() };
 }
 
 let modoInicio = leerLS(LS_MODO, 'buscar') === 'rutas' ? 'rutas' : 'buscar';
@@ -2309,7 +2332,9 @@ if (fuente === 'viaje' && !viaje) fuente = null;
 let favoritos = (leerLS(LS_FAV, []) || []).map(f => {
   const v = normalizarViaje(f); return v ? { id: String(f.id || uid()), nombre: String(f.nombre || ''), ...v } : null;
 }).filter(Boolean);
-const formViaje = { origen: null, destino: null };   // lugares ya elegidos para cada campo
+const formViaje = { origen: null, destino: null };
+const LS_PUENTE = 'copiloto.puente';
+let puenteElegido = PUENTES[leerLS(LS_PUENTE, 'auto')] ? leerLS(LS_PUENTE, 'auto') : 'auto';   // lugares ya elegidos para cada campo
 let ultimaUbicacion = null;
 
 const guardarViaje = () => escribirLS(LS_VIAJE, viaje);
@@ -2405,7 +2430,10 @@ function flechaDe(mod) {
 
 // Convierte los pasos de OSRM en puntos de aviso que entiende el copiloto
 function maniobrasDeOSRM(ruta, destinoNombre) {
-  const pasos = (ruta.legs || []).flatMap(l => l.steps || []);
+  const legs = ruta.legs || [];
+  const pasos = legs.flatMap((l, k) => (l.steps || []).filter((st, j, arr) =>
+    !((k < legs.length - 1 && j === arr.length - 1 && st.maneuver && st.maneuver.type === 'arrive') ||
+      (k > 0 && j === 0 && st.maneuver && st.maneuver.type === 'depart'))));
   const puntos = [];
   pasos.forEach((st, i) => {
     const m = st.maneuver || {}, tipo = m.type, mod = m.modifier || '';
@@ -2511,10 +2539,13 @@ function avisosPropiosEn(trazado) {
   return out;
 }
 
-async function calcularRutaViaje(origen, destino) {
+async function calcularRutaViaje(origen, destino, puente = 'auto') {
   const meta = llegadaEnCarro(destino) || destino;
-  const url = `${OSRM}${origen.lon.toFixed(6)},${origen.lat.toFixed(6)};${meta.lon.toFixed(6)},${meta.lat.toFixed(6)}` +
-              '?overview=full&geometries=geojson&steps=true';
+  const pz = PUENTES[puente] && cruzaCanal(origen, destino) ? PUENTES[puente] : null;
+  const c = (p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`;
+  let url = `${OSRM}${c(origen)};${pz ? c(pz) + ';' : ''}${c(meta)}?overview=full&geometries=geojson&steps=true`;
+  // Pasar por el puente elegido en el sentido del viaje (sin esto podría tomar el carril contrario y dar la vuelta)
+  if (pz) url += `&bearings=;${ladoCanal(origen) === 'oeste' ? pz.rumboEste : (pz.rumboEste + 180) % 360},35;`;
   const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 30000);
   let data;
   try { data = await (await fetch(url, { signal: ctrl.signal })).json(); } finally { clearTimeout(to); }
@@ -2533,7 +2564,7 @@ async function calcularRutaViaje(origen, destino) {
   ordenarPorTrazado(tramo, '*');
   try { await enriquecerRotondas(tramo); }
   catch (e) { tramo.puntos.forEach(p => { if (p.tipo === 'rotonda' && !p.rotGeo) p.rotDiag = 'error al analizar la rotonda'; }); }
-  return { origen, destino, tramo, creado: Date.now() };
+  return { origen, destino, tramo, puente: PUENTES[puente] ? puente : 'auto', creado: Date.now() };
 }
 
 // Trae de OpenStreetMap la forma real de cada rotonda de la ruta y, con el camino trazado,
@@ -2600,6 +2631,29 @@ function cruceDeRotonda(geo, r, sAprox) {
   return antes && despues ? { antes, despues } : null;
 }
 
+// ¿Lo escrito en el formulario sigue siendo el viaje que se ve en la vista previa?
+let previaVieja = false;
+function viajeDelFormulario() {
+  if (!viaje || fuente !== 'viaje') return true;
+  const tO = $('in-origen').value.trim(), tD = $('in-destino').value.trim();
+  const mismoO = tO ? tO === viaje.origen.nombre : viaje.origen.gps;
+  const mismoP = !cruzaCanal(viaje.origen, viaje.destino) || puenteElegido === (viaje.puente || 'auto');
+  return mismoO && tD === viaje.destino.nombre && mismoP;
+}
+function revisarVigencia() {
+  const vieja = !viajeDelFormulario();
+  if (vieja === previaVieja) return;
+  previaVieja = vieja;
+  renderPrevia();
+  estadoViaje(vieja ? 'Cambiaste el viaje: toca "Calcular ruta" para ver la ruta nueva.' : '');
+}
+function elegirPuente(v, recalcular) {
+  puenteElegido = PUENTES[v] ? v : 'auto';
+  escribirLS(LS_PUENTE, puenteElegido);
+  document.querySelectorAll('#puente-sel button').forEach(b => b.classList.toggle('activo', b.dataset.puente === puenteElegido));
+  if (recalcular) revisarVigencia();
+}
+
 async function calcularViaje(e) {
   if (e) e.preventDefault();
   $('lugares').hidden = true;
@@ -2617,10 +2671,11 @@ async function calcularViaje(e) {
       catch (err) { estadoViaje('No pude obtener tu ubicación. Activa el GPS o escribe en "Desde" el lugar de partida.'); return; }
     }
     estadoViaje('Calculando la ruta…');
-    try { viaje = await calcularRutaViaje(origen, destino); }
+    try { viaje = await calcularRutaViaje(origen, destino, puenteElegido); }
     catch (err) { estadoViaje('No se pudo calcular la ruta. Revisa tu conexión a internet e inténtalo de nuevo.'); return; }
     guardarViaje(); usarFuente('viaje');
-    estadoViaje('');
+    previaVieja = false;
+    estadoViaje(PUENTES[puenteElegido] && !cruzaCanal(origen, destino) ? 'Este viaje no cruza el Canal: el puente elegido no aplica.' : '');
     renderInicio();
     $('previa').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } finally { $('btn-calcular').disabled = false; }
@@ -2656,7 +2711,8 @@ async function recalcularViaje(f) {
   nav.recalculando = true;
   decir('Recalculando la ruta.', { urgente: true });
   try {
-    const nuevo = await calcularRutaViaje({ nombre: 'Tu ubicación', lat: f.lat, lon: f.lon, gps: true }, viaje.destino);
+    // Si ya cruzaste el Canal, el puente elegido deja de aplicar (calcularRutaViaje solo lo usa si falta cruzar)
+    const nuevo = await calcularRutaViaje({ nombre: 'Tu ubicación', lat: f.lat, lon: f.lon, gps: true }, viaje.destino, viaje.puente);
     if (!nav.activo) return;
     viaje = nuevo; guardarViaje();
     const puntos = puntosParaNavegar(viaje.tramo, '');
@@ -2671,7 +2727,8 @@ async function recalcularViaje(f) {
 // ---- Favoritas
 const mismoLugar = (a, b) => a && b && Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4;
 function favoritoDe(v) {
-  return v && favoritos.find(f => mismoLugar(f.destino, v.destino) && (f.origen.gps ? v.origen.gps : mismoLugar(f.origen, v.origen)));
+  return v && favoritos.find(f => mismoLugar(f.destino, v.destino) && (f.origen.gps ? v.origen.gps : mismoLugar(f.origen, v.origen)) &&
+                                  (f.puente || 'auto') === (v.puente || 'auto'));
 }
 
 function alternarFavorito() {
@@ -2681,7 +2738,8 @@ function alternarFavorito() {
     if (!confirm(`¿Quitar "${f.nombre}" de tus favoritas?`)) return;
     favoritos = favoritos.filter(x => x !== f);
   } else {
-    const sugerido = `${viaje.origen.gps ? 'Mi ubicación' : viaje.origen.nombre} → ${viaje.destino.nombre}`;
+    const sugerido = `${viaje.origen.gps ? 'Mi ubicación' : viaje.origen.nombre} → ${viaje.destino.nombre}` +
+                     (PUENTES[viaje.puente] ? ` (por ${PUENTES[viaje.puente].nombre})` : '');
     const nombre = prompt('Nombre para esta ruta favorita:', sugerido);
     if (nombre === null) return;
     favoritos.unshift({ id: uid(), nombre: nombre.trim() || sugerido, ...JSON.parse(JSON.stringify(viaje)) });
@@ -2692,6 +2750,7 @@ function alternarFavorito() {
 
 async function usarFavorito(f) {
   formViaje.origen = f.origen.gps ? null : f.origen; formViaje.destino = f.destino;
+  elegirPuente(f.puente || 'auto', false);
   $('in-origen').value = f.origen.gps ? '' : f.origen.nombre; $('in-destino').value = f.destino.nombre;
   viaje = normalizarViaje(JSON.parse(JSON.stringify(f)));   // funciona sin señal con la ruta guardada
   guardarViaje(); usarFuente('viaje'); renderInicio();
@@ -2700,7 +2759,7 @@ async function usarFavorito(f) {
     try {
       let origen = f.origen;
       if (f.origen.gps) { const u = await ubicacionActual(); origen = { nombre: 'Tu ubicación', lat: u.lat, lon: u.lon, gps: true }; }
-      const nuevo = await calcularRutaViaje(origen, f.destino);
+      const nuevo = await calcularRutaViaje(origen, f.destino, f.puente || 'auto');
       viaje = nuevo; guardarViaje(); renderInicio();
     } catch (e) { /* se queda la ruta guardada */ }
   }
@@ -2738,7 +2797,8 @@ function renderFavoritos() {
 const previa = { mapa: null, capa: null, puntos: [] };
 
 function renderPrevia() {
-  const ctx = contexto();
+  let ctx = contexto();
+  if (ctx && ctx.tipo === 'viaje' && previaVieja) ctx = null;   // la ruta vieja no se muestra ni se puede iniciar
   $('previa').hidden = !ctx; $('bloque-iniciar').hidden = !ctx;
   if (!ctx) return;
   const r = ctx.ruta, t = ctx.tramo, dest = ctx.destId;
@@ -2762,6 +2822,7 @@ function renderPrevia() {
   if (nRot) partes.push(`${nRot} rotonda${nRot > 1 ? 's' : ''}`);
   if (nDiv) partes.push(nDiv > 1 ? `${nDiv} divisiones` : '1 división');
   if (nCurva) partes.push(`${nCurva} zona${nCurva > 1 ? 's' : ''} de curvas`);
+  if (ctx.tipo === 'viaje' && viaje && PUENTES[viaje.puente] && cruzaCanal(viaje.origen, viaje.destino)) partes.push(`por ${PUENTES[viaje.puente].nombre}`);
   $('previa-resumen').textContent = puntos.length ? partes.join(' · ') : 'Sin puntos en este sentido.';
 
   // Alertas de lo que falta
@@ -2900,7 +2961,9 @@ $('btn-usar-avanzada').addEventListener('click', () => { usarFuente('avanzada');
 $('tab-buscar').addEventListener('click', () => setModoInicio('buscar'));
 $('tab-rutas').addEventListener('click', () => setModoInicio('rutas'));
 $('form-viaje').addEventListener('submit', calcularViaje);
-$('in-origen').addEventListener('input', () => { formViaje.origen = null; mostrarSugerenciaOrigen(null); });
+$('in-origen').addEventListener('input', () => { formViaje.origen = null; mostrarSugerenciaOrigen(null); revisarVigencia(); });
+$('in-destino').addEventListener('input', revisarVigencia);
+document.querySelectorAll('#puente-sel button').forEach(b => b.addEventListener('click', () => elegirPuente(b.dataset.puente, true)));
 $('in-destino').addEventListener('input', () => { formViaje.destino = null; });
 $('btn-invertir').addEventListener('click', invertirViaje);
 $('sug-origen').addEventListener('click', () => {
@@ -3012,6 +3075,7 @@ if (viaje) {
   if (!viaje.origen.gps) { $('in-origen').value = viaje.origen.nombre; formViaje.origen = viaje.origen; }
   $('in-destino').value = viaje.destino.nombre; formViaje.destino = viaje.destino;
 }
+elegirPuente(viaje && cruzaCanal(viaje.origen, viaje.destino) ? viaje.puente : puenteElegido, false);
 if (!fuente && !viaje) { /* primera vez: nada elegido todavía */ }
 renderInicio();
 renderAjustes();
