@@ -291,6 +291,21 @@ const PUENTES = {
   americas:   { nombre: 'Puente de las Américas', lat: 8.9446, lon: -79.5616, rumboEste: 67 },
   centenario: { nombre: 'Puente Centenario',      lat: 9.0316, lon: -79.6346, rumboEste: 42 }
 };
+// Accesos fijos a un puente: desde esa zona y en ese sentido, la ruta pasa por "via" (el camino de siempre).
+// Albrook/Ancón → Puente de las Américas: por Balboa (Ascanio Arosemena, Arnulfo Arias Madrid, Av. Amador),
+// el mismo camino de la ida al revés. Solo si sales al norte de Balboa (lat > 8.956): ya en Amador o en la
+// Av. de los Mártires no hace falta.
+const ACCESOS_PUENTE = [
+  { puente: 'americas', hacia: 'oeste', zona: { lat: 8.968, lon: -79.553 }, radio: 2000, latMin: 8.956,
+    via: { lat: 8.9497, lon: -79.556, rumbo: 165 }, nombre: 'por Balboa' }
+];
+function accesoPara(origen, destino, puente) {
+  if (!cruzaCanal(origen, destino)) return null;
+  const hacia = ladoCanal(origen) === 'este' ? 'oeste' : 'este';
+  return ACCESOS_PUENTE.find(a => a.hacia === hacia && (puente === 'auto' || puente === a.puente) &&
+    distancia(origen, a.zona) < a.radio && origen.lat > a.latMin) || null;
+}
+
 // Línea aproximada del Canal (de sur a norte) para saber de qué lado queda un lugar
 const CANAL = [[8.88, -79.535], [8.9446, -79.5616], [9.017, -79.596], [9.047, -79.613], [9.115, -79.695], [9.27, -79.92], [9.38, -79.92]];
 function ladoCanal(p) {
@@ -363,6 +378,46 @@ const AVISOS_VERIFICADOS = [
     larga: 'En {dist}, siga recto por la Avenida de la Amistad, junto a la pista. La derecha va hacia la terminal.',
     corta: 'Siga recto, junto a la pista. El mall queda a la derecha.' }
 ];
+// Regreso Albrook → Puente de las Américas por Balboa (el camino de la ida al revés)
+AVISOS_VERIFICADOS.push(
+  { id: 'apd-balboa', lat: 8.962746, lon: -79.556634, pasaPor: [8.961624, -79.555129],
+    nombre: 'Derecha hacia Balboa (Ascanio Arosemena)', tipo: 'division', flecha: 'sal-der',
+    carrilTexto: 'DERECHA · BALBOA',
+    larga: 'En {dist}, manténgase a la derecha para tomar la Avenida Ascanio Arosemena hacia Balboa.',
+    corta: 'Manténgase a la derecha, hacia Balboa.' },
+  { id: 'apd-ascanio', lat: 8.962566, lon: -79.555588, pasaPor: [8.961624, -79.555129],
+    nombre: 'Derecha a la Ascanio Arosemena', tipo: 'normal', flecha: 'der',
+    carrilTexto: 'DERECHA · AV. ASCANIO AROSEMENA',
+    larga: 'En {dist}, gire a la derecha en la Avenida Ascanio Arosemena, hacia Balboa.',
+    corta: 'Derecha a la Ascanio Arosemena. Zona de obras del Cuarto Puente: atento a conos y desvíos.' },
+  { id: 'apd-puerto', lat: 8.957213, lon: -79.5605, pasaPor: [8.956309, -79.559505],
+    nombre: 'Balboa: izquierda a la Arnulfo Arias Madrid', tipo: 'normal', flecha: 'izq',
+    carrilTexto: 'IZQUIERDA · AV. ARNULFO ARIAS MADRID',
+    larga: 'En {dist}, frente al puerto de Balboa, gire a la izquierda en la Arnulfo Arias Madrid.',
+    corta: 'Gire a la izquierda. Vienen semáforos y peatones en Balboa.' },
+  { id: 'apd-amador', lat: 8.952085, lon: -79.556187, pasaPor: [8.950809, -79.556327],
+    nombre: 'Derecha a la Av. Amador (Monumento a Arnulfo Arias)', tipo: 'normal', flecha: 'der',
+    carrilTexto: 'DERECHA · AV. AMADOR',
+    larga: 'En {dist}, junto al Monumento a Arnulfo Arias, gire a la derecha en la Avenida Amador.',
+    corta: 'Derecha en la Avenida Amador.' },
+  { id: 'apd-rampa', lat: 8.947956, lon: -79.55555, pasaPor: [8.948171, -79.554213],
+    nombre: 'Rampa a la izquierda: Puente de las Américas', tipo: 'division', flecha: 'sal-izq',
+    carrilTexto: 'RAMPA IZQUIERDA · PUENTE DE LAS AMÉRICAS',
+    larga: 'En {dist}, rampa a la izquierda hacia el Puente de las Américas y La Chorrera. Vaya por el carril izquierdo.',
+    corta: 'Rampa a la izquierda hacia el Puente de las Américas.' },
+  { id: 'apd-martires', lat: 8.947252, lon: -79.55446, pasaPor: [8.946997, -79.555794],
+    nombre: 'Incorporación a la Av. de los Mártires (hacia el puente)', tipo: 'normal', flecha: 'sal-izq',
+    carrilTexto: 'INCORPÓRESE · HACIA EL PUENTE',
+    larga: 'En {dist}, la rampa se une a la Avenida de los Mártires. Ceda el paso y siga hacia el puente.',
+    corta: 'Incorpórese con cuidado: el tráfico de la avenida viene rápido.' },
+  // Arraiján, hacia el oeste: el último kilómetro antes de la Autopista se llama Vía Centenario (no va al puente)
+  { id: 'arr-centenario', lat: 8.961119, lon: -79.656914, vienePor: [8.961087, -79.652073], pasaPor: [8.953287, -79.661651],
+    nombre: 'Incorporación a Vía Centenario (hacia la Autopista)', tipo: 'normal', flecha: 'sal-der',
+    carrilTexto: 'INCORPÓRESE · HACIA AUTOPISTA ARRAIJÁN–LA CHORRERA',
+    larga: 'En {dist}, incorpórese a la Vía Centenario, hacia la Autopista Arraiján–La Chorrera. No va hacia el Puente Centenario.',
+    corta: 'Incorpórese a la Vía Centenario, hacia la Autopista.' }
+);
+
 function aplicarAvisosVerificados(puntos, linea) {
   const g = prepararGeometria(linea, []);
   AVISOS_VERIFICADOS.forEach(c => {
@@ -370,6 +425,10 @@ function aplicarAvisosVerificados(puntos, linea) {
     if (q.d > 25) return;
     const qp = proyectar(g, { lat: c.pasaPor[0], lon: c.pasaPor[1] });
     if (qp.d > 20 || qp.s <= q.s) return;
+    if (c.vienePor) {   // y, si se indica, llega desde ese punto (antes)
+      const qv = proyectar(g, { lat: c.vienePor[0], lon: c.vienePor[1] });
+      if (qv.d > 20 || qv.s >= q.s) return;
+    }
     const datos = { nombre: c.nombre, tipo: c.tipo, flecha: c.flecha, carriles: c.carriles || '', carrilTexto: c.carrilTexto,
                     instrucciones: { larga: c.larga, corta: c.corta }, variantes: {}, soloDestinos: [], fuente: 'verificado' };
     const k = puntos.findIndex(p => p.fuente === 'auto' && p.tipo !== 'rotonda' && distancia(p, c) < 35);
@@ -2322,6 +2381,7 @@ function normalizarViaje(v) {
   const origen = normalizarLugar(v.origen), destino = normalizarLugar(v.destino);
   if (!origen || !destino) return null;
   return { origen, destino, tramo: normalizarTramo(v.tramo, 'Viaje'), puente: PUENTES[v.puente] ? v.puente : 'auto',
+           acceso: String(v.acceso || ''),
            creado: Number(v.creado) || Date.now() };
 }
 
@@ -2543,13 +2603,30 @@ async function calcularRutaViaje(origen, destino, puente = 'auto') {
   const meta = llegadaEnCarro(destino) || destino;
   const pz = PUENTES[puente] && cruzaCanal(origen, destino) ? PUENTES[puente] : null;
   const c = (p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`;
-  let url = `${OSRM}${c(origen)};${pz ? c(pz) + ';' : ''}${c(meta)}?overview=full&geometries=geojson&steps=true`;
-  // Pasar por el puente elegido en el sentido del viaje (sin esto podría tomar el carril contrario y dar la vuelta)
-  if (pz) url += `&bearings=;${ladoCanal(origen) === 'oeste' ? pz.rumboEste : (pz.rumboEste + 180) % 360},35;`;
-  const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 30000);
-  let data;
-  try { data = await (await fetch(url, { signal: ctrl.signal })).json(); } finally { clearTimeout(to); }
-  if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) throw new Error((data && data.message) || 'sin ruta');
+  const pedir = async (vias) => {
+    // vias: puntos intermedios con rumbo (sentido obligado; sin esto podría tomar el carril contrario y dar la vuelta)
+    let url = `${OSRM}${[origen, ...vias, meta].map(c).join(';')}?overview=full&geometries=geojson&steps=true`;
+    if (vias.length) url += `&bearings=;${vias.map(v => `${Math.round(v.rumbo)},40`).join(';')};`;
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 30000);
+    let d;
+    try { d = await (await fetch(url, { signal: ctrl.signal })).json(); } finally { clearTimeout(to); }
+    if (!d || d.code !== 'Ok' || !d.routes || !d.routes.length) throw new Error((d && d.message) || 'sin ruta');
+    return d;
+  };
+  const viaPuente = pz ? [{ lat: pz.lat, lon: pz.lon, rumbo: ladoCanal(origen) === 'oeste' ? pz.rumboEste : (pz.rumboEste + 180) % 360 }] : [];
+  const acceso = accesoPara(origen, destino, puente);
+  let data, usoAcceso = '';
+  if (acceso && puente === 'auto') {
+    // En automático, el acceso fijo solo se usa si la ruta igual cruza por ese puente
+    data = await pedir([]);
+    const linea = data.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+    if (proyectar(prepararGeometria(linea, []), PUENTES[acceso.puente]).d < 60) {
+      try { data = await pedir([acceso.via]); usoAcceso = acceso.nombre; } catch (e) { /* se queda la ruta automática */ }
+    }
+  } else {
+    data = await pedir([...(acceso ? [acceso.via] : []), ...viaPuente]);
+    if (acceso) usoAcceso = acceso.nombre;
+  }
   const ruta = data.routes[0];
   const trazado = adelgazar(ruta.geometry.coordinates.map(([lon, lat]) => [r6(lat), r6(lon)]));
   const nombreLlegada = meta.etiqueta ? `${destino.nombre} (${meta.etiqueta})` : destino.nombre;
@@ -2564,7 +2641,7 @@ async function calcularRutaViaje(origen, destino, puente = 'auto') {
   ordenarPorTrazado(tramo, '*');
   try { await enriquecerRotondas(tramo); }
   catch (e) { tramo.puntos.forEach(p => { if (p.tipo === 'rotonda' && !p.rotGeo) p.rotDiag = 'error al analizar la rotonda'; }); }
-  return { origen, destino, tramo, puente: PUENTES[puente] ? puente : 'auto', creado: Date.now() };
+  return { origen, destino, tramo, puente: PUENTES[puente] ? puente : 'auto', acceso: usoAcceso, creado: Date.now() };
 }
 
 // Trae de OpenStreetMap la forma real de cada rotonda de la ruta y, con el camino trazado,
@@ -2823,6 +2900,7 @@ function renderPrevia() {
   if (nDiv) partes.push(nDiv > 1 ? `${nDiv} divisiones` : '1 división');
   if (nCurva) partes.push(`${nCurva} zona${nCurva > 1 ? 's' : ''} de curvas`);
   if (ctx.tipo === 'viaje' && viaje && PUENTES[viaje.puente] && cruzaCanal(viaje.origen, viaje.destino)) partes.push(`por ${PUENTES[viaje.puente].nombre}`);
+  if (ctx.tipo === 'viaje' && viaje && viaje.acceso) partes.push(viaje.acceso);
   $('previa-resumen').textContent = puntos.length ? partes.join(' · ') : 'Sin puntos en este sentido.';
 
   // Alertas de lo que falta

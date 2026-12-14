@@ -11,7 +11,7 @@ un diagrama de carriles y un texto grande.
 ```
 index.html        Interfaz: inicio, HUD, grabación y editor
 app.js            Motor: rutas, GPS, avisos, simulador, editor, rotondas OSM
-sw.js             Service Worker (v27): app sin conexión + caché del mapa ya visto
+sw.js             Service Worker (v28): app sin conexión + caché del mapa ya visto
 manifest.json     Instalación PWA
 icons/            íconos normales, maskable (Android), apple-touch y favicon
 lib/              Leaflet 1.9.4 local (leaflet.js, leaflet.css, images/)
@@ -73,6 +73,9 @@ deduce por qué calle se entra y por cuál se sale (si difiere del número que d
   viaje y en las favoritas, y al recalcular en la vía deja de aplicar si ya cruzaste.
 - Si cambias origen, destino o puente después de calcular, la vista previa vieja se oculta y no se puede iniciar ni simular
   hasta tocar "Calcular ruta" (antes podía simularse el viaje anterior sin querer).
+- **Accesos fijos a un puente** (`ACCESOS_PUENTE`): saliendo de Albrook/Ancón hacia el oeste por el Puente de las
+  Américas, la ruta va por Balboa (Ascanio Arosemena → Arnulfo Arias Madrid → Av. Amador → rampa izquierda al puente),
+  el mismo camino de la ida al revés, con sus avisos revisados. En "Automático" solo si la ruta igual cruza por ese puente.
 - **Avisos revisados** (`AVISOS_VERIFICADOS` en app.js, marcados ✔ en la vista previa): tramos difíciles revisados a
   mano que se aplican a cualquier viaje que pase por ellos en ese sentido y tome ese giro (cada aviso tiene un punto
   `pasaPor` que la ruta debe cruzar después). Si coinciden con una maniobra calculada la reemplazan con un texto más
