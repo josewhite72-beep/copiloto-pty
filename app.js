@@ -2458,6 +2458,9 @@ async function resolverLugar(campo, texto) {
     return null;
   }
   estadoViaje('');
+  // El mismo lugar puede venir repetido (el edificio y un punto con el mismo nombre): se deja uno solo
+  const clave = (x) => x.nombre.trim().toLowerCase();
+  lista = lista.filter((x, i) => !lista.slice(0, i).some(y => clave(y) === clave(x) && distancia(x, y) < 800));
   const l = lista.length === 1 ? lista[0] : await elegirDeLista(campo, lista);
   if (!l) { $(campo === 'origen' ? 'in-origen' : 'in-destino').focus(); return null; }
   formViaje[campo] = l;
